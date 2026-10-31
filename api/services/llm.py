@@ -145,6 +145,7 @@ class LLMService:
         system: str = None,
         model: str = None,
         use_fallback: bool = True,
+        temperature: float = 0.0,
     ) -> str:
         """Generate text response with automatic fallback to secondary model."""
         messages = []
@@ -154,11 +155,11 @@ class LLMService:
         
         target_model = resolve_model_name(model or self.model, "openai/gpt-oss-20b")
         try:
-            return await self._chat_completion(messages, model=target_model)
+            return await self._chat_completion(messages, model=target_model, temperature=temperature)
         except Exception as e:
             if use_fallback and target_model != self.fallback_model:
                 print(f"[FALLBACK] Primary model '{target_model}' failed ({e}). Switching to fallback model '{self.fallback_model}'...")
-                return await self._chat_completion(messages, model=self.fallback_model)
+                return await self._chat_completion(messages, model=self.fallback_model, temperature=temperature)
             raise
     
     async def generate_structured(
@@ -169,8 +170,9 @@ class LLMService:
         model: str = None,
         use_fallback: bool = True,
         max_retries: int = 2,
+        temperature: float = 0.0,
     ) -> T:
-        """Generate and parse structured output using Pydantic model."""
+        """Generate and parse structured output using Pydantic model (temperature 0.0 for deterministic output)."""
         schema = response_model.model_json_schema()
         format_prompt = f"""\
 {prompt}
@@ -188,6 +190,7 @@ Respond ONLY with valid JSON matching this schema:
                     system=json_system.strip(),
                     model=model,
                     use_fallback=use_fallback,
+                    temperature=temperature,
                 )
                 
                 json_str = self._extract_json(response)

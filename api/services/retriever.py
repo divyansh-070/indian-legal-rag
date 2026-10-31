@@ -87,30 +87,34 @@ class HybridRetriever:
         query: str,
         filters: Dict[str, Any] = None,
     ) -> List[RetrievedChunk]:
-        """Semantic vector search via Pinecone."""
-        results = await vector_store.search(
-            query=query,
-            top_k=self.top_k_vector,
-            filter_dict=filters,
-        )
-       
-        chunks = []
-        for r in results:
-            chunks.append(RetrievedChunk(
-                id=r.id,
-                text=r.text,
-                score=r.score,
-                source="vector",
-                act_name=r.act_name,
-                section_number=r.section_number,
-                chapter=r.chapter,
-                doc_type=r.doc_type,
-                citation=r.citation,
-                court=r.court,
-                metadata=r.metadata,
-            ))
-       
-        return chunks
+        """Semantic vector search via Pinecone with graceful fallback."""
+        try:
+            results = await vector_store.search(
+                query=query,
+                top_k=self.top_k_vector,
+                filter_dict=filters,
+            )
+           
+            chunks = []
+            for r in (results or []):
+                chunks.append(RetrievedChunk(
+                    id=r.id,
+                    text=r.text,
+                    score=r.score,
+                    source="vector",
+                    act_name=r.act_name,
+                    section_number=r.section_number,
+                    chapter=r.chapter,
+                    doc_type=r.doc_type,
+                    citation=r.citation,
+                    court=r.court,
+                    metadata=r.metadata,
+                ))
+           
+            return chunks
+        except Exception as e:
+            print(f"[RETRIEVER] Vector search error (graceful fallback): {e}")
+            return []
    
     async def _graph_search(
         self,

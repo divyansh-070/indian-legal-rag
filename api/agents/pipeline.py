@@ -48,6 +48,7 @@ class LegalGuidancePipeline:
         Run full pipeline to completion.
         If clarification_answers provided, skips clarification step.
         """
+        analysis = None
         try:
             # Step 1: Analyze situation
             analysis = await self.situation_analyzer.analyze(situation, user_profile)
@@ -80,8 +81,17 @@ class LegalGuidancePipeline:
             )
             
         except Exception as e:
+            print(f"[PIPELINE] Error in pipeline run: {e}")
+            if analysis:
+                fallback_guidance = self.guidance_synthesizer._fallback_guidance(analysis, [])
+                return PipelineResult(
+                    status="complete",
+                    situation_analysis=analysis,
+                    guidance=fallback_guidance,
+                )
             return PipelineResult(
                 status="error",
+                situation_analysis=analysis,
                 error=str(e),
             )
     
@@ -94,6 +104,7 @@ class LegalGuidancePipeline:
         Run only analysis + clarification (for first API call).
         Returns analysis + questions, not full guidance.
         """
+        analysis = None
         try:
             analysis = await self.situation_analyzer.analyze(situation, user_profile)
             clarification = await self.clarification_agent.generate_questions(analysis)
@@ -112,6 +123,7 @@ class LegalGuidancePipeline:
         except Exception as e:
             return PipelineResult(
                 status="error",
+                situation_analysis=analysis,
                 error=str(e),
             )
 

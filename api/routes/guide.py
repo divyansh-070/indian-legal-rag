@@ -66,14 +66,24 @@ async def analyze_situation(request: GuideRequest):
             user_profile=request.user_profile,
         )
         
-        analysis_dict = {}
+        analysis_dict = {
+            "summary": request.situation[:300] if request.situation else "",
+            "user_role": "Not specified",
+            "counterparty_role": "Not specified",
+            "location": "Not specified",
+            "amount_involved": "",
+            "has_written_contract": False,
+            "timeline": "",
+            "legal_issues": [],
+            "missing_info": [],
+        }
         if result.situation_analysis:
             s = result.situation_analysis
             analysis_dict = {
                 "summary": s.summary or "",
-                "user_role": s.user_role or "",
-                "counterparty_role": s.counterparty_role or "",
-                "location": s.location or "",
+                "user_role": s.user_role or "Not specified",
+                "counterparty_role": s.counterparty_role or "Not specified",
+                "location": s.location or "Not specified",
                 "amount_involved": s.amount_involved or "",
                 "has_written_contract": bool(s.has_written_contract) if s.has_written_contract is not None else False,
                 "timeline": s.timeline or "",
@@ -132,14 +142,24 @@ async def get_guide(request: GuideRequest):
             clarification_answers=request.clarification_answers,
         )
         
-        analysis_dict = {}
+        analysis_dict = {
+            "summary": request.situation[:300] if request.situation else "",
+            "user_role": "Not specified",
+            "counterparty_role": "Not specified",
+            "location": "Not specified",
+            "amount_involved": "",
+            "has_written_contract": False,
+            "timeline": "",
+            "legal_issues": [],
+            "missing_info": [],
+        }
         if result.situation_analysis:
             s = result.situation_analysis
             analysis_dict = {
                 "summary": s.summary or "",
-                "user_role": s.user_role or "",
-                "counterparty_role": s.counterparty_role or "",
-                "location": s.location or "",
+                "user_role": s.user_role or "Not specified",
+                "counterparty_role": s.counterparty_role or "Not specified",
+                "location": s.location or "Not specified",
                 "amount_involved": s.amount_involved or "",
                 "has_written_contract": bool(s.has_written_contract) if s.has_written_contract is not None else False,
                 "timeline": s.timeline or "",

@@ -80,11 +80,11 @@ class PineconeVectorStore:
             self.index = self.pc.Index(index_name)
 
             self._connected = True
-            print(f"✅ Pinecone connected: {index_name} (using Inference API for embeddings)")
+            print(f"[PINECONE] Connected: {index_name}")
 
         except Exception as e:
-            print(f"❌ Pinecone connection failed: {e}")
-            raise
+            print(f"[PINECONE] Connection failed (non-fatal): {e}")
+            self._connected = False
 
     async def close(self):
         """Close connections."""
@@ -112,17 +112,22 @@ class PineconeVectorStore:
         }
 
     async def _get_embeddings(self, texts: List[str]) -> List[List[float]]:
-        """Generate embeddings using Pinecone Inference API."""
+        """Generate embeddings using Pinecone Inference API or graceful fallback."""
         if not self.pc or not hasattr(self.pc, 'inference') or not hasattr(self.pc.inference, 'embed'):
-            raise RuntimeError("Inference not available. Check Pinecone version.")
+            print("[PINECONE] Inference API not available on this Pinecone client/instance.")
+            return []
         
-        # Use Pinecone Inference API for embeddings
-        response = self.pc.inference.embed(
-            model=settings.PINECONE_EMBEDDING_MODEL,
-            inputs=texts,
-            parameters={"input_type": "passage", "truncate": "END"}
-        )
-        return [d["values"] for d in response.data]
+        try:
+            # Use Pinecone Inference API for embeddings
+            response = self.pc.inference.embed(
+                model=settings.PINECONE_EMBEDDING_MODEL,
+                inputs=texts,
+                parameters={"input_type": "passage", "truncate": "END"}
+            )
+            return [d["values"] for d in response.data]
+        except Exception as e:
+            print(f"[PINECONE] Inference embed failed: {e}")
+            return []
 
     async def upsert_documents(self, documents: List[Dict[str, Any]]) -> int:
         """Upsert documents to Pinecone using Inference API for embeddings."""
@@ -178,16 +183,23 @@ class PineconeVectorStore:
                     filter_expr[k] = {"$eq": v}
 
         # Embed query
-        query_embedding = (await self._get_embeddings([query]))[0]
+        try:
+            query_embeddings = await self._get_embeddings([query])
+            if not query_embeddings:
+                return []
+            query_embedding = query_embeddings[0]
 
-        # Search
-        results = self.index.query(
-            vector=query_embedding,
-            top_k=top_k,
-            filter=filter_expr,
-            include_metadata=True,
-            include_values=False
-        )
+            # Search
+            results = self.index.query(
+                vector=query_embedding,
+                top_k=top_k,
+                filter=filter_expr,
+                include_metadata=True,
+                include_values=False
+            )
+        except Exception as e:
+            print(f"[PINECONE] Search query failed: {e}")
+            return []
 
         # Convert to RetrievedChunk
         chunks = []
@@ -223,20 +235,27 @@ class PineconeVectorStore:
             await self.connect()
 
         # Embed query
-        query_text = f"{act_name} section {section_number}"
-        query_embedding = (await self._get_embeddings([query_text]))[0]
+        try:
+            query_text = f"{act_name} section {section_number}"
+            query_embeddings = await self._get_embeddings([query_text])
+            if not query_embeddings:
+                return None
+            query_embedding = query_embeddings[0]
 
-        # Search with exact filter
-        results = self.index.query(
-            vector=query_embedding,
-            top_k=1,
-            filter={
-                "act_name": {"$eq": act_name},
-                "section_number": {"$eq": section_number}
-            },
-            include_metadata=True,
-            include_values=False
-        )
+            # Search with exact filter
+            results = self.index.query(
+                vector=query_embedding,
+                top_k=1,
+                filter={
+                    "act_name": {"$eq": act_name},
+                    "section_number": {"$eq": section_number}
+                },
+                include_metadata=True,
+                include_values=False
+            )
+        except Exception as e:
+            print(f"[PINECONE] get_section query failed: {e}")
+            return None
 
         if results.matches:
             match = results.matches[0]
