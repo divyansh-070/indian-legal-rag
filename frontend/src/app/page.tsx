@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, Scale, Lightbulb, Loader2, AlertCircle, CheckCircle, Clock, BookOpen, ChevronRight, HelpCircle, ArrowRight, Shield, DollarSign, AlertTriangle } from 'lucide-react';
 
 /* ── Types matching actual API responses ──────────────────────────── */
@@ -144,6 +144,42 @@ export default function HomePage() {
   const [queryResult, setQueryResult] = useState<QueryApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clarificationAnswers, setClarificationAnswers] = useState<Record<number, string>>({});
+  const [serverStatus, setServerStatus] = useState<'checking' | 'ready' | 'waking'>('checking');
+
+  // Pre-warm backend immediately on page load so cold starts happen while user types
+  useEffect(() => {
+    let isMounted = true;
+    let pollInterval: NodeJS.Timeout | null = null;
+
+    const checkServer = async () => {
+      try {
+        const healthUrl = API_URL.startsWith('http')
+          ? `${new URL(API_URL).origin}/health`
+          : 'https://indian-legal-rag-api-1hv3.onrender.com/health';
+        
+        const res = await fetch(healthUrl, { method: 'GET', cache: 'no-store' });
+        if (res.ok) {
+          if (isMounted) setServerStatus('ready');
+          if (pollInterval) clearInterval(pollInterval);
+          return;
+        }
+      } catch {
+        // Cold start or network delay
+      }
+
+      if (isMounted) setServerStatus('waking');
+      if (!pollInterval) {
+        pollInterval = setInterval(checkServer, 7000);
+      }
+    };
+
+    checkServer();
+
+    return () => {
+      isMounted = false;
+      if (pollInterval) clearInterval(pollInterval);
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -293,7 +329,21 @@ export default function HomePage() {
               Indian Legal Guide
             </span>
           </div>
-          <span className="tag tag-indigo">v1.0</span>
+          <div className="flex items-center gap-2">
+            {serverStatus === 'ready' && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                Server Ready
+              </span>
+            )}
+            {serverStatus === 'waking' && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200" title="Render free tier takes ~30-40s to wake up on first visit">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                Waking Server (~30s)...
+              </span>
+            )}
+            <span className="tag tag-indigo">v1.0</span>
+          </div>
         </div>
       </header>
 
